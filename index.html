@@ -1,0 +1,1636 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <title>Пиксельный Снеговик</title>
+
+  <!-- Google Fonts: Press Start 2P -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <style>
+    :root {
+      /* Единая переменная скорости 4-кадровой анимации всех слоев */
+      --anim-speed: 0.8s;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #0b1120;
+      color: #f8fafc;
+      font-family: "Press Start 2P", monospace;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Пиксельный рендеринг */
+    .pixelated {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Иконки валют (исходник 8x8 px, 2x масштаб для четкости) */
+    .icon-8 {
+      width: 16px;
+      height: 16px;
+      display: inline-block;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Иконки меню и слотов гардероба (исходник 16x16 px) */
+    .icon-16 {
+      width: 32px;
+      height: 32px;
+      display: inline-block;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .icon-16-sm {
+      width: 24px;
+      height: 24px;
+      display: inline-block;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* =====================================================================
+       СПРАЙТОВАЯ АНИМАЦИЯ СНЕГОВИКА: 128x48 (4 кадра по 32x48 px)
+       ===================================================================== */
+    .snowman-box {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .snowman-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background-repeat: no-repeat;
+      background-position: 0px 0px;
+      image-rendering: -moz-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      pointer-events: none;
+    }
+
+    /* Масштаб 3x: кадр 96x144, лист 384x144 (для Галереи) */
+    .snowman-3x {
+      width: 96px;
+      height: 144px;
+    }
+    .snowman-3x .snowman-layer {
+      background-size: 384px 144px;
+      animation: sprite-steps-3x var(--anim-speed) steps(4) infinite;
+    }
+    @keyframes sprite-steps-3x {
+      from { background-position: 0px 0px; }
+      to { background-position: -384px 0px; }
+    }
+
+    /* Масштаб 4x: кадр 128x192, лист 512x192 (для Хаба) */
+    .snowman-4x {
+      width: 128px;
+      height: 192px;
+    }
+    .snowman-4x .snowman-layer {
+      background-size: 512px 192px;
+      animation: sprite-steps-4x var(--anim-speed) steps(4) infinite;
+    }
+    @keyframes sprite-steps-4x {
+      from { background-position: 0px 0px; }
+      to { background-position: -512px 0px; }
+    }
+
+    /* Масштаб 5x: кадр 160x240, лист 640x240 (для Гардероба) */
+    .snowman-5x {
+      width: 160px;
+      height: 240px;
+    }
+    .snowman-5x .snowman-layer {
+      background-size: 640px 240px;
+      animation: sprite-steps-5x var(--anim-speed) steps(4) infinite;
+    }
+    @keyframes sprite-steps-5x {
+      from { background-position: 0px 0px; }
+      to { background-position: -640px 0px; }
+    }
+
+    @media (max-height: 680px) {
+      .snowman-5x {
+        width: 128px;
+        height: 192px;
+      }
+      .snowman-5x .snowman-layer {
+        background-size: 512px 192px;
+        animation: sprite-steps-4x var(--anim-speed) steps(4) infinite;
+      }
+    }
+
+    /* Превью предмета в ячейке (64x64 зум 2x от листа 128x48 -> 256x96) */
+    .item-thumb-2x {
+      width: 64px;
+      height: 64px;
+      background-repeat: no-repeat;
+      background-size: 256px 96px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Эффект сжатия/разжатия (Squash and Stretch) */
+    .snowman-squash-wrap {
+      transform-origin: center bottom;
+      position: relative;
+    }
+    .animate-squash {
+      animation: squash-stretch 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes squash-stretch {
+      0%   { transform: scale(1, 1); }
+      25%  { transform: scale(1.20, 0.80); }
+      55%  { transform: scale(0.88, 1.14); }
+      80%  { transform: scale(1.05, 0.96); }
+      100% { transform: scale(1, 1); }
+    }
+
+    /* Ретро UI-рамки и кнопки */
+    .pixel-panel {
+      background: #162038;
+      border: 3px solid #38bdf8;
+      box-shadow: 0 4px 0 #090e1a, inset 0 0 0 2px #0f172a;
+    }
+
+    .pixel-card {
+      background: #17233d;
+      border: 3px solid #334155;
+      box-shadow: 0 4px 0 #090e1a;
+    }
+
+    .pixel-btn {
+      border: 3px solid #020617;
+      box-shadow: 0 4px 0 #020617, inset 0 3px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 0.06s, box-shadow 0.06s;
+    }
+    .pixel-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #020617, inset 0 2px 0 rgba(255, 255, 255, 0.15);
+    }
+    .pixel-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* Пиксельный падающий снег */
+    .snow-dot {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+      animation: snow-fall linear infinite;
+    }
+    @keyframes snow-fall {
+      0%   { transform: translateY(-10px); opacity: 0; }
+      15%  { opacity: 0.7; }
+      85%  { opacity: 0.7; }
+      100% { transform: translateY(260px); opacity: 0; }
+    }
+
+    /* Пиксельные партиклы */
+    .pixel-particle {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #38bdf8;
+    }
+  </style>
+</head>
+<body class="bg-[#0b1120] text-slate-100 antialiased">
+
+  <!-- ТОСТ-УВЕДОМЛЕНИЕ -->
+  <div
+    id="toast"
+    class="fixed top-3 left-1/2 -translate-x-1/2 z-50 hidden px-3 py-2 bg-amber-400 text-slate-950 border-2 border-slate-950 text-[10px] leading-relaxed text-center shadow-[0_4px_0_#020617] max-w-[90vw]"
+  ></div>
+
+  <!-- ЭКРАН ЗАГРУЗКИ -->
+  <section
+    id="screen-loading"
+    class="min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center gap-4"
+  >
+    <div class="w-10 h-10 border-4 border-sky-400 border-t-transparent animate-spin"></div>
+    <p class="text-[11px] text-sky-300 leading-relaxed">ЗАГРУЗКА СНЕГОВИКА...</p>
+  </section>
+
+  <!-- ЭКРАН: ДОСТУП ЗАКРЫТ (Ретро экран) -->
+  <section
+    id="screen-denied"
+    class="hidden min-h-[100dvh] flex flex-col items-center justify-center p-5 text-center bg-[#14070b]"
+  >
+    <div class="w-full max-w-sm border-4 border-red-500 bg-[#230910] p-6 shadow-[0_6px_0_#000]">
+      <div class="text-red-400 text-2xl mb-4">[ ✕ ]</div>
+      <h1 class="text-sm text-red-400 leading-relaxed mb-4">
+        ДОСТУП ЗАКРЫТ<br />(Тебя нет в списке группы)
+      </h1>
+      <p id="denied-user-info" class="text-[9px] text-red-200/80 leading-relaxed mb-4">
+        Обратись к старосте, чтобы добавить твой @username в белый список.
+      </p>
+      <div class="border-t-2 border-red-900 pt-3 text-[8px] text-red-300/60">
+        ERR_NOT_IN_GROUP_WHITELIST
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       ЭКРАН 1: ГЛАВНЫЙ ЭКРАН (ХАБ)
+       ======================================================================= -->
+  <section id="screen-hub" class="hidden min-h-[100dvh] max-w-md mx-auto flex flex-col p-3 gap-3">
+    <!-- Шапка: баланс очков и звезд (иконки 8x8) -->
+    <header class="pixel-panel px-3 py-2.5 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-[8px] text-sky-400">ИГРОК</div>
+        <div id="hub-username" class="text-[10px] text-white truncate">@student</div>
+      </div>
+
+      <div class="flex items-center gap-3 shrink-0">
+        <div class="flex items-center gap-1.5 bg-[#0f172a] px-2 py-1 border-2 border-slate-700">
+          <img id="icon-hdr-points" class="icon-8" alt="очки" />
+          <span id="hdr-points" class="text-[10px] text-amber-300">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#0f172a] px-2 py-1 border-2 border-slate-700">
+          <img id="icon-hdr-star" class="icon-8" alt="звезды" />
+          <span id="hdr-votes" class="text-[10px] text-cyan-300">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Карточка снеговика -->
+    <div class="pixel-panel p-3 flex flex-col items-center gap-3 relative overflow-hidden">
+      <!-- Снег на фоне карточки -->
+      <div id="hub-snow-bg" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+      <!-- Бейдж редкости и рейтинг -->
+      <div class="w-full flex items-center justify-between gap-2 z-10">
+        <span
+          id="hub-rarity-badge"
+          class="px-2 py-1 text-[8px] border-2 border-slate-950 bg-slate-700 text-white"
+        >
+          РЕДКОСТЬ: 0
+        </span>
+        <span class="text-[8px] text-cyan-300 bg-[#0f172a] px-2 py-1 border border-cyan-800">
+          ПОЛУЧЕНО ⭐ <span id="hub-stars-received">0</span>
+        </span>
+      </div>
+
+      <!-- Сцена снеговика (синхронная 4-кадровая анимация, слои 32x48 -> 4x) -->
+      <div class="relative py-2 flex flex-col items-center z-10">
+        <div id="hub-snowman" class="snowman-box snowman-4x"></div>
+        <!-- Пиксельный сугроб под ногами -->
+        <div class="w-36 h-3 bg-sky-100/90 border-t-2 border-white -mt-2 shadow-[0_3px_0_#38bdf8]"></div>
+      </div>
+
+      <!-- Инпут для изменения пожелания на самой странице + кнопка "Сохранить" -->
+      <div class="w-full z-10 flex flex-col gap-2">
+        <label for="wish-input" class="text-[8px] text-sky-300">ТВОЕ ПОЖЕЛАНИЕ ГРУППЕ:</label>
+        <div class="flex gap-2">
+          <input
+            id="wish-input"
+            type="text"
+            maxlength="100"
+            placeholder="С Новым Годом!"
+            class="flex-1 min-w-0 bg-[#0b1120] border-2 border-slate-600 focus:border-sky-400 outline-none px-2.5 py-2 text-[9px] text-white font-['Press_Start_2P']"
+          />
+          <button
+            id="btn-save-wish"
+            onclick="saveWish()"
+            class="pixel-btn bg-emerald-500 text-slate-950 px-2.5 py-2 text-[8px] shrink-0"
+          >
+            СОХРАНИТЬ
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Сетка 2x2: крупные кнопки разделов с иконками 16x16 -->
+    <div class="grid grid-cols-2 gap-3 flex-1">
+      <button
+        onclick="navigate('wardrobe')"
+        class="pixel-btn bg-sky-500 text-slate-950 p-3 flex flex-col items-center justify-center gap-2.5 min-h-[104px]"
+      >
+        <img id="icon-menu-wardrobe" class="icon-16" alt="Гардероб" />
+        <span class="text-[10px] leading-tight">ГАРДЕРОБ</span>
+      </button>
+
+      <button
+        onclick="navigate('shop')"
+        class="pixel-btn bg-amber-400 text-slate-950 p-3 flex flex-col items-center justify-center gap-2.5 min-h-[104px]"
+      >
+        <img id="icon-menu-shop" class="icon-16" alt="Магазин" />
+        <span class="text-[10px] leading-tight">МАГАЗИН</span>
+      </button>
+
+      <button
+        onclick="navigate('tasks')"
+        class="pixel-btn bg-violet-400 text-slate-950 p-3 flex flex-col items-center justify-center gap-2.5 min-h-[104px]"
+      >
+        <img id="icon-menu-tasks" class="icon-16" alt="Задания" />
+        <span class="text-[10px] leading-tight">ЗАДАНИЯ</span>
+      </button>
+
+      <button
+        onclick="navigate('gallery')"
+        class="pixel-btn bg-rose-400 text-slate-950 p-3 flex flex-col items-center justify-center gap-2.5 min-h-[104px]"
+      >
+        <img id="icon-menu-gallery" class="icon-16" alt="Галерея" />
+        <span class="text-[10px] leading-tight">ГАЛЕРЕЯ</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       ЭКРАН 2: ГАРДЕРОБ (Вверху Назад + 60% Сцена + 10% Категории + 30% Сетка)
+       ======================================================================= -->
+  <section id="screen-wardrobe" class="hidden h-[100dvh] max-w-md mx-auto flex flex-col overflow-hidden">
+    <!-- Вверху кнопка "Назад" -->
+    <div class="shrink-0 h-11 px-3 bg-[#11192e] border-b-2 border-slate-700 flex items-center justify-between">
+      <button
+        onclick="navigate('hub')"
+        class="pixel-btn bg-slate-200 text-slate-950 px-2.5 py-1.5 text-[9px]"
+      >
+        ← НАЗАД
+      </button>
+      <span id="wardrobe-rarity-badge" class="text-[8px] px-2 py-1 border border-slate-600 bg-[#0b1120]">
+        РЕДКОСТЬ: 0
+      </span>
+    </div>
+
+    <!-- 60% / 10% / 30% от оставшейся высоты -->
+    <div class="flex-1 min-h-0 flex flex-col">
+      <!-- 60% высоты: сцена снеговика + squash-and-stretch + партиклы -->
+      <div
+        id="wardrobe-stage"
+        class="flex-[6] min-h-0 relative flex flex-col items-center justify-center bg-gradient-to-b from-[#0f1a33] to-[#1a2c52] overflow-hidden"
+      >
+        <div id="wardrobe-snow-bg" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        <div id="particles-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+        <div id="wardrobe-squash-wrap" class="snowman-squash-wrap z-10">
+          <div id="wardrobe-snowman" class="snowman-box snowman-5x"></div>
+        </div>
+        <div class="w-44 h-3.5 bg-sky-100 border-t-2 border-white -mt-2 z-10 shadow-[0_4px_0_#38bdf8]"></div>
+
+        <div
+          id="wardrobe-active-label"
+          class="mt-2 px-2 py-1 bg-[#0b1120]/80 border border-sky-500/50 text-[8px] text-sky-200 z-10 max-w-[90%] truncate"
+        >
+          ВЫБЕРИ ВЕЩЬ СНИЗУ
+        </div>
+      </div>
+
+      <!-- 10% высоты: горизонтальная лента категорий (ГОЛОВА, ЛИЦО, ТЕЛО, РУКИ) с иконками 16x16 -->
+      <div
+        id="wardrobe-categories"
+        class="flex-[1] min-h-[54px] bg-[#0d1527] border-y-2 border-sky-400 grid grid-cols-4 gap-1 p-1"
+      >
+        <!-- Генерируется из JS -->
+      </div>
+
+      <!-- 30% высоты: ВЕРТИКАЛЬНАЯ сетка (grid) инвентаря -->
+      <div class="flex-[3] min-h-0 overflow-y-auto p-2 bg-[#0b1120]">
+        <div id="wardrobe-grid" class="grid grid-cols-3 gap-2">
+          <!-- Первая ячейка — слот "Снять" (slot_empty.png), далее предметы -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       ЭКРАН 3: МАГАЗИН
+       ======================================================================= -->
+  <section id="screen-shop" class="hidden min-h-[100dvh] max-w-md mx-auto flex flex-col p-3 gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <button
+        onclick="navigate('hub')"
+        class="pixel-btn bg-slate-200 text-slate-950 px-3 py-2 text-[9px]"
+      >
+        ← НАЗАД
+      </button>
+      <div class="flex items-center gap-1.5 bg-[#162038] px-3 py-2 border-2 border-amber-400">
+        <img id="icon-shop-points" class="icon-8" alt="очки" />
+        <span id="shop-points" class="text-[10px] text-amber-300">0</span>
+      </div>
+    </div>
+
+    <div class="pixel-panel px-3 py-2 text-center">
+      <h2 class="text-xs text-amber-300">МАГАЗИН ОДЕЖДЫ</h2>
+    </div>
+
+    <!-- Фильтр категорий -->
+    <div id="shop-filters" class="flex gap-1.5 overflow-x-auto pb-1"></div>
+
+    <!-- Список товаров (price > 0) -->
+    <div id="shop-list" class="flex flex-col gap-2.5 pb-6"></div>
+  </section>
+
+  <!-- =======================================================================
+       ЭКРАН 4: ЗАДАНИЯ
+       ======================================================================= -->
+  <section id="screen-tasks" class="hidden min-h-[100dvh] max-w-md mx-auto flex flex-col p-3 gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <button
+        onclick="navigate('hub')"
+        class="pixel-btn bg-slate-200 text-slate-950 px-3 py-2 text-[9px]"
+      >
+        ← НАЗАД
+      </button>
+      <span class="text-[9px] text-violet-300">НОВОГОДНИЕ КВЕСТЫ</span>
+    </div>
+
+    <div class="pixel-panel px-3 py-2.5">
+      <p class="text-[8px] text-sky-200 leading-relaxed">
+        Нажми «СДАТЬ», чтобы скопировать команду /complete и отправить фото-пруф боту!
+      </p>
+    </div>
+
+    <div id="tasks-list" class="flex flex-col gap-2.5 pb-6"></div>
+  </section>
+
+  <!-- =======================================================================
+       ЭКРАН 5: ГАЛЕРЕЯ
+       ======================================================================= -->
+  <section id="screen-gallery" class="hidden min-h-[100dvh] max-w-md mx-auto flex flex-col p-3 gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <button
+        onclick="navigate('hub')"
+        class="pixel-btn bg-slate-200 text-slate-950 px-3 py-2 text-[9px]"
+      >
+        ← НАЗАД
+      </button>
+      <div class="flex items-center gap-1.5 bg-[#162038] px-3 py-2 border-2 border-cyan-400">
+        <span class="text-[8px] text-slate-300">ТВОИ:</span>
+        <img id="icon-gallery-star" class="icon-8" alt="звезды" />
+        <span id="gallery-my-votes" class="text-[10px] text-cyan-300">0</span>
+      </div>
+    </div>
+
+    <div class="pixel-panel px-3 py-2 text-center">
+      <h2 class="text-xs text-rose-300">ГАЛЕРЕЯ ГРУППЫ</h2>
+    </div>
+
+    <div id="gallery-list" class="flex flex-col gap-3 pb-6"></div>
+  </section>
+
+  <!-- =======================================================================
+       ЛОГИКА ПРИЛОЖЕНИЯ
+       ======================================================================= -->
+  <script>
+    // =========================================================================
+    // БЕЛЫЙ СПИСОК ОДНОГРУППНИКОВ (синхронизируется с ALLOWED_USERNAMES в main.py)
+    // =========================================================================
+    const ALLOWED_USERNAMES = [
+      "student1",
+      "student2",
+      "student3",
+      "group_leader",
+    ];
+
+    const CATEGORY_META = [
+      { id: "head", label: "ГОЛОВА", icon: "/sprites/icons/cat_head.png" },
+      { id: "face", label: "ЛИЦО",   icon: "/sprites/icons/cat_face.png" },
+      { id: "body", label: "ТЕЛО",   icon: "/sprites/icons/cat_body.png" },
+      { id: "hands", label: "РУКИ",  icon: "/sprites/icons/cat_hands.png" },
+    ];
+
+    const RARITY_INFO = {
+      0: { label: "БАЗОВЫЙ",     cls: "bg-slate-600 text-white",      color: "#94a3b8" },
+      1: { label: "ОБЫЧНЫЙ",     cls: "bg-slate-500 text-white",      color: "#cbd5e1" },
+      2: { label: "НЕОБЫЧНЫЙ",   cls: "bg-emerald-500 text-slate-950", color: "#34d399" },
+      3: { label: "РЕДКИЙ",      cls: "bg-sky-400 text-slate-950",    color: "#38bdf8" },
+      4: { label: "ЭПИЧЕСКИЙ",   cls: "bg-purple-400 text-slate-950", color: "#c084fc" },
+      5: { label: "ЛЕГЕНДАРНЫЙ", cls: "bg-amber-400 text-slate-950",  color: "#fbbf24" },
+    };
+
+    const state = {
+      tg: window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null,
+      devUsername: new URLSearchParams(window.location.search).get("dev_user"),
+      user: null,
+      inventory: [],
+      items: [],
+      itemsById: {},
+      botUsername: "",
+      wardrobeCategory: "head",
+      shopFilter: "all",
+      tasks: [],
+      gallery: [],
+      currentScreen: "loading",
+    };
+
+    function normalizeUsername(u) {
+      return (u || "").trim().replace(/^@+/, "").toLowerCase();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg, duration = 2200) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add("hidden"), duration);
+    }
+
+    // =========================================================================
+    // ДВИЖОК СПРАЙТОВ (128x48, 8x8, 16x16) С АВТОМАТИЧЕСКОЙ ПИКСЕЛЬ-ЗАГЛУШКОЙ
+    // =========================================================================
+    const SpriteEngine = {
+      cache: new Map(),
+
+      resolveUrl(realUrl, generatorFn) {
+        if (this.cache.has(realUrl)) return this.cache.get(realUrl);
+        const promise = new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve(realUrl);
+          img.onerror = () => resolve(generatorFn());
+          img.src = realUrl;
+        });
+        this.cache.set(realUrl, promise);
+        return promise;
+      },
+
+      // Рисует 8x8 или 16x16 иконку если PNG еще не положен в /sprites/icons/
+      makeIconDataUrl(key, size) {
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+        const px = (x, y, col, w = 1, h = 1) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, w, h);
+        };
+
+        if (key === "points") {
+          // 8x8 золотая монета
+          px(2, 0, "#f59e0b", 4, 1);
+          px(1, 1, "#f59e0b", 6, 6);
+          px(2, 7, "#b45309", 4, 1);
+          px(2, 2, "#fde047", 4, 4);
+          px(3, 2, "#fffbeb", 1, 4);
+        } else if (key === "star") {
+          // 8x8 снежинка-звезда
+          px(3, 0, "#38bdf8", 2, 8);
+          px(0, 3, "#38bdf8", 8, 2);
+          px(1, 1, "#bae6fd", 6, 6);
+          px(0, 0, "#0b1120", 1, 1);
+          px(7, 0, "#0b1120", 1, 1);
+          px(0, 7, "#0b1120", 1, 1);
+          px(7, 7, "#0b1120", 1, 1);
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.clearRect(7, 0, 1, 1);
+          ctx.clearRect(0, 7, 1, 1);
+          ctx.clearRect(7, 7, 1, 1);
+          px(3, 3, "#ffffff", 2, 2);
+        } else if (key === "slot_empty") {
+          // 16x16 перечеркнутый круг "Снять"
+          px(4, 2, "#ef4444", 8, 2);
+          px(4, 12, "#ef4444", 8, 2);
+          px(2, 4, "#ef4444", 2, 8);
+          px(12, 4, "#ef4444", 2, 8);
+          for (let i = 3; i < 13; i++) px(i, i, "#ef4444", 2, 2);
+        } else if (key === "cat_head" || key === "menu_wardrobe") {
+          // 16x16 шапка / вешалка
+          px(5, 2, "#f8fafc", 6, 2);
+          px(3, 4, "#ef4444", 10, 6);
+          px(2, 10, "#ffffff", 12, 3);
+          px(7, 1, "#ffffff", 2, 2);
+        } else if (key === "cat_face") {
+          // 16x16 очки
+          px(1, 6, "#020617", 6, 4);
+          px(9, 6, "#020617", 6, 4);
+          px(7, 7, "#020617", 2, 2);
+          px(2, 7, "#38bdf8", 2, 1);
+          px(10, 7, "#38bdf8", 2, 1);
+        } else if (key === "cat_body") {
+          // 16x16 шарф / свитер
+          px(4, 3, "#ef4444", 8, 3);
+          px(3, 6, "#dc2626", 10, 6);
+          px(4, 8, "#fbbf24", 8, 2);
+          px(10, 6, "#ef4444", 3, 8);
+        } else if (key === "cat_hands") {
+          // 16x16 кружка / варежка
+          px(4, 4, "#a855f7", 7, 9);
+          px(11, 6, "#a855f7", 3, 5);
+          px(11, 7, "#0b1120", 1, 3);
+          px(5, 4, "#fde68a", 5, 2);
+        } else if (key === "menu_shop") {
+          // 16x16 подарочная коробка / магазин
+          px(2, 5, "#dc2626", 12, 9);
+          px(7, 5, "#fde047", 2, 9);
+          px(2, 8, "#fde047", 12, 2);
+          px(4, 2, "#fde047", 3, 3);
+          px(9, 2, "#fde047", 3, 3);
+        } else if (key === "menu_tasks") {
+          // 16x16 свиток квестов
+          px(3, 2, "#fef3c7", 10, 12);
+          px(2, 2, "#d97706", 12, 2);
+          px(2, 12, "#d97706", 12, 2);
+          px(5, 6, "#1e293b", 6, 1);
+          px(5, 8, "#1e293b", 6, 1);
+          px(5, 10, "#1e293b", 4, 1);
+        } else if (key === "menu_gallery") {
+          // 16x16 рамка со звездой
+          px(1, 2, "#fbbf24", 14, 12);
+          px(3, 4, "#1e293b", 10, 8);
+          px(7, 5, "#fde047", 2, 6);
+          px(5, 7, "#fde047", 6, 2);
+        }
+        return c.toDataURL("image/png");
+      },
+
+      // Рисует спрайт-шит 128x48 (4 кадра по 32x48) в едином ритме dy = [0, 1, 0, -1]
+      makeSheetDataUrl(kind, itemId) {
+        const c = document.createElement("canvas");
+        c.width = 128;
+        c.height = 48;
+        const ctx = c.getContext("2d");
+        const dyFrames = [0, 1, 0, -1];
+
+        for (let f = 0; f < 4; f++) {
+          const ox = f * 32;
+          const dy = dyFrames[f];
+          const px = (x, y, col, w = 1, h = 1) => {
+            ctx.fillStyle = col;
+            ctx.fillRect(ox + x, y + dy, w, h);
+          };
+
+          if (kind === "base") {
+            // Контур и тело снеговика (32x48)
+            // Нижний ком
+            px(8, 30, "#94a3b8", 16, 15);
+            px(7, 32, "#94a3b8", 18, 11);
+            px(9, 31, "#e2e8f0", 14, 13);
+            px(8, 33, "#ffffff", 14, 10);
+            // Средний ком
+            px(10, 20, "#94a3b8", 12, 11);
+            px(9, 22, "#94a3b8", 14, 7);
+            px(11, 21, "#e2e8f0", 10, 9);
+            px(10, 23, "#ffffff", 10, 6);
+            // Пуговицы
+            px(15, 24, "#1e293b", 2, 2);
+            px(15, 28, "#1e293b", 2, 2);
+            // Голова
+            px(11, 10, "#94a3b8", 10, 10);
+            px(10, 12, "#94a3b8", 12, 6);
+            px(12, 11, "#ffffff", 8, 8);
+            px(11, 13, "#ffffff", 9, 5);
+            // Глаза (моргает на 2 кадре)
+            if (f === 2) {
+              px(13, 14, "#0f172a", 2, 1);
+              px(17, 14, "#0f172a", 2, 1);
+            } else {
+              px(13, 13, "#0f172a", 2, 2);
+              px(17, 13, "#0f172a", 2, 2);
+            }
+            // Ветки-руки
+            const armShift = f === 3 ? -1 : 0;
+            px(5, 23 + armShift, "#78350f", 5, 2);
+            px(3, 21 + armShift, "#78350f", 2, 2);
+            px(22, 23 - armShift, "#78350f", 5, 2);
+            px(27, 21 - armShift, "#78350f", 2, 2);
+          } else {
+            // Предметы поверх снеговика
+            switch (itemId) {
+              case "head_bucket":
+                px(10, 9, "#475569", 12, 2);
+                px(11, 3, "#64748b", 10, 6);
+                px(12, 4, "#94a3b8", 3, 4);
+                break;
+              case "head_ushanka":
+                px(10, 7, "#78350f", 12, 4);
+                px(9, 10, "#92400e", 3, 6);
+                px(20, 10, "#92400e", 3, 6);
+                px(11, 6, "#b45309", 10, 3);
+                px(15, 8, "#ef4444", 2, 2);
+                break;
+              case "head_santa":
+                px(10, 9, "#ffffff", 12, 2);
+                px(11, 5, "#ef4444", 10, 4);
+                px(13, 3, "#dc2626", 6, 3);
+                px(17, 2, "#ffffff", 3, 3);
+                break;
+              case "head_crown":
+                px(11, 7, "#f59e0b", 10, 3);
+                px(11, 4, "#fbbf24", 2, 3);
+                px(15, 3, "#fde047", 2, 4);
+                px(19, 4, "#fbbf24", 2, 3);
+                px(15, 8, "#ef4444", 2, 1);
+                break;
+              case "face_carrot":
+                px(15, 15, "#f97316", 4, 2);
+                px(19, 16, "#ea580c", 2, 1);
+                break;
+              case "face_blush":
+                px(11, 15, "#fb7185", 2, 2);
+                px(19, 15, "#fb7185", 2, 2);
+                px(15, 16, "#f97316", 2, 1);
+                break;
+              case "face_sunglasses":
+                px(11, 13, "#020617", 4, 3);
+                px(15, 13, "#020617", 2, 1);
+                px(17, 13, "#020617", 4, 3);
+                px(12, 14, "#38bdf8", 2, 1);
+                px(18, 14, "#38bdf8", 2, 1);
+                break;
+              case "body_scarf":
+                px(10, 19, "#ef4444", 12, 3);
+                px(18, 21, "#dc2626", 3, 7);
+                px(18, 26, "#fca5a5", 3, 1);
+                break;
+              case "body_sweater":
+                px(10, 20, "#15803d", 12, 10);
+                px(9, 22, "#16a34a", 14, 6);
+                px(11, 23, "#ef4444", 10, 2);
+                px(14, 25, "#fde047", 4, 3);
+                break;
+              case "body_garland":
+                px(10, 21, "#065f46", 12, 8);
+                px(11, 22, f % 2 === 0 ? "#fde047" : "#38bdf8", 2, 2);
+                px(15, 25, f % 2 === 0 ? "#ef4444" : "#34d399", 2, 2);
+                px(19, 22, f % 2 === 0 ? "#c084fc" : "#fb7185", 2, 2);
+                px(12, 27, f % 2 === 0 ? "#38bdf8" : "#fde047", 2, 2);
+                break;
+              case "hands_broom":
+                px(3, 14, "#92400e", 2, 24);
+                px(1, 36, "#f59e0b", 6, 8);
+                px(2, 38, "#fbbf24", 4, 5);
+                break;
+              case "hands_cocoa":
+                px(26, 20, "#ef4444", 4, 5);
+                px(27, 19, "#ffffff", 2, 1);
+                px(27, 16 - (f % 2), "#cbd5e1", 1, 2);
+                break;
+              case "hands_recordbook":
+                px(25, 19, "#991b1b", 5, 7);
+                px(26, 21, "#fde047", 3, 2);
+                break;
+              case "hands_wand":
+                px(27, 14, "#7dd3fc", 2, 22);
+                px(25, 10, "#fde047", 6, 5);
+                px(27, 9, "#ffffff", 2, 2);
+                break;
+              default:
+                px(13, 20, "#38bdf8", 6, 6);
+            }
+          }
+        }
+        return c.toDataURL("image/png");
+      },
+
+      getBaseSprite() {
+        return this.resolveUrl("/sprites/base_snowman.png", () =>
+          this.makeSheetDataUrl("base", "base")
+        );
+      },
+
+      getItemSprite(item) {
+        return this.resolveUrl(item.sprite, () =>
+          this.makeSheetDataUrl("item", item.id)
+        );
+      },
+
+      setIcon(imgEl, realUrl, key, size) {
+        if (!imgEl) return;
+        imgEl.onerror = () => {
+          imgEl.onerror = null;
+          imgEl.src = this.makeIconDataUrl(key, size);
+        };
+        imgEl.src = realUrl;
+      },
+    };
+
+    // =========================================================================
+    // ИНИЦИАЛИЗАЦИЯ СНЕГА И ИКОНОК
+    // =========================================================================
+    function initStaticIcons() {
+      SpriteEngine.setIcon(document.getElementById("icon-hdr-points"), "/sprites/icons/points.png", "points", 8);
+      SpriteEngine.setIcon(document.getElementById("icon-hdr-star"), "/sprites/icons/star.png", "star", 8);
+      SpriteEngine.setIcon(document.getElementById("icon-shop-points"), "/sprites/icons/points.png", "points", 8);
+      SpriteEngine.setIcon(document.getElementById("icon-gallery-star"), "/sprites/icons/star.png", "star", 8);
+
+      SpriteEngine.setIcon(document.getElementById("icon-menu-wardrobe"), "/sprites/icons/menu_wardrobe.png", "menu_wardrobe", 16);
+      SpriteEngine.setIcon(document.getElementById("icon-menu-shop"), "/sprites/icons/menu_shop.png", "menu_shop", 16);
+      SpriteEngine.setIcon(document.getElementById("icon-menu-tasks"), "/sprites/icons/menu_tasks.png", "menu_tasks", 16);
+      SpriteEngine.setIcon(document.getElementById("icon-menu-gallery"), "/sprites/icons/menu_gallery.png", "menu_gallery", 16);
+    }
+
+    function populateSnow(containerId, count = 18) {
+      const box = document.getElementById(containerId);
+      if (!box || box.childElementCount > 0) return;
+      for (let i = 0; i < count; i++) {
+        const dot = document.createElement("div");
+        dot.className = "snow-dot";
+        dot.style.left = `${Math.random() * 100}%`;
+        dot.style.animationDuration = `${2.2 + Math.random() * 3.0}s`;
+        dot.style.animationDelay = `${-Math.random() * 4}s`;
+        box.appendChild(dot);
+      }
+    }
+
+    // =========================================================================
+    // РЕНДЕР СЛОЕВ СНЕГОВИКА (ПИКСЕЛЬ-В-ПИКСЕЛЬ + СИНХРОННЫЕ КАДРЫ)
+    // =========================================================================
+    const LAYER_ORDER = ["base", "body", "face", "head", "hands"];
+
+    async function renderSnowmanLayers(container, equipped) {
+      container.innerHTML = "";
+      const layers = {};
+
+      for (const slot of LAYER_ORDER) {
+        const div = document.createElement("div");
+        div.className = `snowman-layer layer-${slot}`;
+        div.dataset.slot = slot;
+        container.appendChild(div);
+        layers[slot] = div;
+      }
+
+      const promises = [
+        SpriteEngine.getBaseSprite().then((url) => {
+          layers.base.style.backgroundImage = `url("${url}")`;
+        }),
+      ];
+
+      for (const slot of ["body", "face", "head", "hands"]) {
+        const itemId = equipped ? equipped[slot] : null;
+        const item = itemId ? state.itemsById[itemId] : null;
+        if (item) {
+          promises.push(
+            SpriteEngine.getItemSprite(item).then((url) => {
+              layers[slot].style.backgroundImage = `url("${url}")`;
+            })
+          );
+        }
+      }
+
+      await Promise.all(promises);
+
+      // Синхронизируем startTime всех CSS-анимаций слоев, чтобы кадры совпадали 1-в-1
+      if (container.getAnimations) {
+        container.querySelectorAll(".snowman-layer").forEach((layerEl) => {
+          layerEl.getAnimations().forEach((anim) => {
+            anim.startTime = 0;
+          });
+        });
+      }
+    }
+
+    // =========================================================================
+    // API ЗАПРОСЫ
+    // =========================================================================
+    async function apiFetch(url, options = {}) {
+      const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      };
+
+      if (state.tg && state.tg.initData) {
+        headers["X-Telegram-Init-Data"] = state.tg.initData;
+      } else if (state.devUsername) {
+        headers["X-Dev-Username"] = state.devUsername;
+      }
+
+      const resp = await fetch(url, { ...options, headers });
+      let data = {};
+      try {
+        data = await resp.json();
+      } catch (_) {}
+
+      if (resp.status === 403) {
+        showAccessDenied(state.tg?.initDataUnsafe?.user?.username || state.devUsername);
+        throw new Error("ACCESS_DENIED");
+      }
+      if (!resp.ok) {
+        throw new Error(data.detail || `Ошибка сервера (${resp.status})`);
+      }
+      return data;
+    }
+
+    // =========================================================================
+    // ПРОВЕРКА ДОСТУПА И ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ
+    // =========================================================================
+    function showAccessDenied(username) {
+      const screens = ["loading", "denied", "hub", "wardrobe", "shop", "tasks", "gallery"];
+      screens.forEach((s) => document.getElementById(`screen-${s}`).classList.add("hidden"));
+      document.getElementById("screen-denied").classList.remove("hidden");
+
+      const info = document.getElementById("denied-user-info");
+      if (username) {
+        info.textContent = `Пользователь @${normalizeUsername(username)} не найден в списке группы.`;
+      } else {
+        info.textContent = "Открой игру через Telegram бота и убедись, что у тебя задан @username.";
+      }
+    }
+
+    function computeEquippedRarity(equipped) {
+      const vals = Object.values(equipped || {})
+        .map((id) => state.itemsById[id]?.rarity)
+        .filter((v) => typeof v === "number");
+      if (!vals.length) return 0;
+      return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    }
+
+    function updateRarityBadge(el, rarity) {
+      const info = RARITY_INFO[rarity] || RARITY_INFO[0];
+      const stars = rarity > 0 ? "★".repeat(rarity) : "☆";
+      el.className = `px-2 py-1 text-[8px] border-2 border-slate-950 ${info.cls}`;
+      el.textContent = `${info.label} ${stars} (${rarity})`;
+    }
+
+    async function navigate(screenName) {
+      const screens = ["loading", "denied", "hub", "wardrobe", "shop", "tasks", "gallery"];
+      screens.forEach((s) => document.getElementById(`screen-${s}`).classList.add("hidden"));
+      document.getElementById(`screen-${screenName}`).classList.remove("hidden");
+      state.currentScreen = screenName;
+
+      if (screenName === "hub") {
+        await renderHub();
+      } else if (screenName === "wardrobe") {
+        await renderWardrobe();
+      } else if (screenName === "shop") {
+        renderShop();
+      } else if (screenName === "tasks") {
+        await renderTasks();
+      } else if (screenName === "gallery") {
+        await renderGallery();
+      }
+    }
+
+    // =========================================================================
+    // ЭКРАН 1: ХАБ
+    // =========================================================================
+    async function renderHub() {
+      const u = state.user;
+      document.getElementById("hub-username").textContent = `@${u.username}`;
+      document.getElementById("hdr-points").textContent = u.points;
+      document.getElementById("hdr-votes").textContent = u.votes_balance;
+      document.getElementById("hub-stars-received").textContent = u.stars_received;
+      document.getElementById("wish-input").value = u.wish || "";
+
+      const rarity = computeEquippedRarity(u.equipped);
+      updateRarityBadge(document.getElementById("hub-rarity-badge"), rarity);
+      await renderSnowmanLayers(document.getElementById("hub-snowman"), u.equipped);
+    }
+
+    async function saveWish() {
+      const input = document.getElementById("wish-input");
+      const btn = document.getElementById("btn-save-wish");
+      const wish = input.value.trim();
+      if (!wish) {
+        showToast("Введи текст пожелания!");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("/api/user/wish", {
+          method: "POST",
+          body: JSON.stringify({ wish }),
+        });
+        state.user.wish = res.wish;
+        input.value = res.wish;
+        showToast("ПОЖЕЛАНИЕ СОХРАНЕНО!");
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // ЭКРАН 2: ГАРДЕРОБ (Squash-and-Stretch + Пиксельные Партиклы)
+    // =========================================================================
+    function triggerWardrobeEffects(category, itemRarity = 3) {
+      // 1. Эффект сжатия/разжатия (squash-and-stretch)
+      const wrap = document.getElementById("wardrobe-squash-wrap");
+      wrap.classList.remove("animate-squash");
+      void wrap.offsetWidth;
+      wrap.classList.add("animate-squash");
+
+      // 2. Вылет пиксельных партиклов
+      const layer = document.getElementById("particles-layer");
+      const stageRect = layer.getBoundingClientRect();
+      const originX = stageRect.width / 2;
+      const yFactor = { head: 0.28, face: 0.36, body: 0.52, hands: 0.56 }[category] || 0.45;
+      const originY = stageRect.height * yFactor;
+
+      const accent = (RARITY_INFO[itemRarity] || RARITY_INFO[3]).color;
+      const palette = ["#ffffff", "#bae6fd", "#fde047", accent];
+
+      for (let i = 0; i < 16; i++) {
+        const p = document.createElement("div");
+        p.className = "pixel-particle";
+        const size = Math.random() > 0.45 ? 6 : 4;
+        p.style.width = `${size}px`;
+        p.style.height = `${size}px`;
+        p.style.backgroundColor = palette[i % palette.length];
+        p.style.left = `${originX}px`;
+        p.style.top = `${originY}px`;
+        layer.appendChild(p);
+
+        const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.4;
+        const dist = 36 + Math.random() * 58;
+        const dx = Math.cos(angle) * dist;
+        const dy = Math.sin(angle) * dist - 14;
+
+        p.animate(
+          [
+            { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+            { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 0 },
+          ],
+          { duration: 420 + Math.random() * 180, easing: "steps(6)" }
+        ).onfinish = () => p.remove();
+      }
+    }
+
+    function getThumbBgPosition(category) {
+      // Зум 2x от листа 128x48 (первый кадр 64x96 внутри квадрата 64x64)
+      switch (category) {
+        case "head":  return "0px 0px";
+        case "face":  return "0px -10px";
+        case "body":  return "0px -28px";
+        case "hands": return "0px -24px";
+        default:      return "0px -16px";
+      }
+    }
+
+    function renderWardrobeCategories() {
+      const bar = document.getElementById("wardrobe-categories");
+      bar.innerHTML = "";
+      for (const cat of CATEGORY_META) {
+        const active = state.wardrobeCategory === cat.id;
+        const btn = document.createElement("button");
+        btn.className = `flex flex-col items-center justify-center gap-1 border-2 transition-colors ${
+          active
+            ? "bg-sky-400 text-slate-950 border-white"
+            : "bg-[#15223d] text-slate-300 border-slate-700"
+        }`;
+        btn.onclick = () => {
+          state.wardrobeCategory = cat.id;
+          renderWardrobeCategories();
+          renderWardrobeGrid();
+        };
+
+        const img = document.createElement("img");
+        img.className = "icon-16-sm";
+        img.alt = cat.label;
+        SpriteEngine.setIcon(img, cat.icon, `cat_${cat.id}`, 16);
+
+        const span = document.createElement("span");
+        span.className = "text-[7px] leading-none";
+        span.textContent = cat.label;
+
+        btn.appendChild(img);
+        btn.appendChild(span);
+        bar.appendChild(btn);
+      }
+    }
+
+    function renderWardrobeGrid() {
+      const grid = document.getElementById("wardrobe-grid");
+      grid.innerHTML = "";
+      const cat = state.wardrobeCategory;
+      const equippedId = state.user.equipped[cat];
+
+      // 1-я ячейка: слот "Снять" (slot_empty.png)
+      const emptyBtn = document.createElement("button");
+      const isNothingEquipped = !equippedId;
+      emptyBtn.className = `p-2 border-2 flex flex-col items-center justify-center gap-2 min-h-[104px] ${
+        isNothingEquipped
+          ? "bg-rose-950/60 border-rose-400 text-rose-200"
+          : "bg-[#141f38] border-slate-700 text-slate-300"
+      }`;
+      emptyBtn.onclick = () => equipItem(cat, null);
+
+      const emptyImg = document.createElement("img");
+      emptyImg.className = "icon-16";
+      emptyImg.alt = "Снять";
+      SpriteEngine.setIcon(emptyImg, "/sprites/icons/slot_empty.png", "slot_empty", 16);
+
+      const emptyLabel = document.createElement("span");
+      emptyLabel.className = "text-[8px]";
+      emptyLabel.textContent = "СНЯТЬ";
+
+      emptyBtn.appendChild(emptyImg);
+      emptyBtn.appendChild(emptyLabel);
+      grid.appendChild(emptyBtn);
+
+      // Предметы пользователя в выбранной категории
+      const ownedInCat = state.items.filter(
+        (it) => it.category === cat && state.inventory.includes(it.id)
+      );
+
+      for (const item of ownedInCat) {
+        const isEquipped = equippedId === item.id;
+        const rInfo = RARITY_INFO[item.rarity] || RARITY_INFO[1];
+
+        const cell = document.createElement("button");
+        cell.className = `p-1.5 border-2 flex flex-col items-center justify-between gap-1 min-h-[104px] relative ${
+          isEquipped
+            ? "bg-emerald-950/60 border-emerald-400"
+            : "bg-[#141f38] border-slate-700 hover:border-sky-400"
+        }`;
+        cell.onclick = () => equipItem(cat, item.id);
+
+        const thumb = document.createElement("div");
+        thumb.className = "item-thumb-2x";
+        thumb.style.backgroundPosition = getThumbBgPosition(item.category);
+        SpriteEngine.getItemSprite(item).then((url) => {
+          thumb.style.backgroundImage = `url("${url}")`;
+        });
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "text-[7px] text-center text-white leading-tight line-clamp-2 w-full";
+        nameEl.textContent = item.name;
+
+        const starsEl = document.createElement("div");
+        starsEl.className = "text-[7px]";
+        starsEl.style.color = rInfo.color;
+        starsEl.textContent = "★".repeat(item.rarity);
+
+        cell.appendChild(thumb);
+        cell.appendChild(nameEl);
+        cell.appendChild(starsEl);
+
+        if (isEquipped) {
+          const badge = document.createElement("span");
+          badge.className = "absolute top-1 right-1 px-1 bg-emerald-400 text-slate-950 text-[6px]";
+          badge.textContent = "ON";
+          cell.appendChild(badge);
+        }
+
+        grid.appendChild(cell);
+      }
+    }
+
+    async function renderWardrobe() {
+      renderWardrobeCategories();
+      renderWardrobeGrid();
+      const rarity = computeEquippedRarity(state.user.equipped);
+      updateRarityBadge(document.getElementById("wardrobe-rarity-badge"), rarity);
+      await renderSnowmanLayers(document.getElementById("wardrobe-snowman"), state.user.equipped);
+      updateWardrobeLabel();
+    }
+
+    function updateWardrobeLabel() {
+      const cat = state.wardrobeCategory;
+      const itemId = state.user.equipped[cat];
+      const item = itemId ? state.itemsById[itemId] : null;
+      document.getElementById("wardrobe-active-label").textContent = item
+        ? `НАДЕТО: ${item.name.toUpperCase()}`
+        : "СЛОТ ПУСТ";
+    }
+
+    async function equipItem(category, itemId) {
+      const prev = state.user.equipped[category];
+      if (prev === itemId) return;
+
+      // Оптимистичное обновление сцены + эффекты
+      state.user.equipped[category] = itemId;
+      const itemRarity = itemId ? state.itemsById[itemId]?.rarity || 2 : 1;
+
+      renderWardrobeGrid();
+      updateWardrobeLabel();
+      updateRarityBadge(
+        document.getElementById("wardrobe-rarity-badge"),
+        computeEquippedRarity(state.user.equipped)
+      );
+      await renderSnowmanLayers(document.getElementById("wardrobe-snowman"), state.user.equipped);
+      triggerWardrobeEffects(category, itemRarity);
+
+      try {
+        const res = await apiFetch("/api/user/equip", {
+          method: "POST",
+          body: JSON.stringify({ category, item_id: itemId }),
+        });
+        state.user.equipped = res.equipped;
+      } catch (err) {
+        state.user.equipped[category] = prev;
+        await renderWardrobe();
+        showToast(err.message);
+      }
+    }
+
+    // =========================================================================
+    // ЭКРАН 3: МАГАЗИН (только price > 0)
+    // =========================================================================
+    function renderShopFilters() {
+      const wrap = document.getElementById("shop-filters");
+      wrap.innerHTML = "";
+      const filters = [{ id: "all", label: "ВСЕ" }, ...CATEGORY_META];
+      for (const f of filters) {
+        const active = state.shopFilter === f.id;
+        const btn = document.createElement("button");
+        btn.className = `px-2.5 py-1.5 text-[8px] border-2 shrink-0 ${
+          active
+            ? "bg-amber-400 text-slate-950 border-white"
+            : "bg-[#162038] text-slate-300 border-slate-700"
+        }`;
+        btn.textContent = f.label;
+        btn.onclick = () => {
+          state.shopFilter = f.id;
+          renderShop();
+        };
+        wrap.appendChild(btn);
+      }
+    }
+
+    function renderShop() {
+      document.getElementById("shop-points").textContent = state.user.points;
+      renderShopFilters();
+
+      const list = document.getElementById("shop-list");
+      list.innerHTML = "";
+
+      const shopItems = state.items.filter(
+        (it) =>
+          Number(it.price) > 0 &&
+          (state.shopFilter === "all" || it.category === state.shopFilter)
+      );
+
+      if (!shopItems.length) {
+        list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-slate-400">ТОВАРОВ НЕТ</div>`;
+        return;
+      }
+
+      for (const item of shopItems) {
+        const owned = state.inventory.includes(item.id);
+        const canAfford = state.user.points >= item.price;
+        const rInfo = RARITY_INFO[item.rarity] || RARITY_INFO[1];
+        const catLabel = CATEGORY_META.find((c) => c.id === item.category)?.label || item.category;
+
+        const card = document.createElement("div");
+        card.className = "pixel-card p-2.5 flex items-center gap-3";
+
+        const thumb = document.createElement("div");
+        thumb.className = "item-thumb-2x bg-[#0b1120] border-2 border-slate-700 shrink-0";
+        thumb.style.backgroundPosition = getThumbBgPosition(item.category);
+        SpriteEngine.getItemSprite(item).then((url) => {
+          thumb.style.backgroundImage = `url("${url}")`;
+        });
+
+        const info = document.createElement("div");
+        info.className = "flex-1 min-w-0 flex flex-col gap-1.5";
+        info.innerHTML = `
+          <div class="text-[9px] text-white leading-snug">${escapeHtml(item.name)}</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[7px] px-1.5 py-0.5 bg-[#0b1120] border border-slate-600 text-sky-300">${escapeHtml(catLabel)}</span>
+            <span class="text-[8px]" style="color:${rInfo.color}">${"★".repeat(item.rarity)}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <img class="icon-8 shop-item-coin" alt="цена" />
+            <span class="text-[10px] text-amber-300">${item.price}</span>
+          </div>
+        `;
+        SpriteEngine.setIcon(info.querySelector(".shop-item-coin"), "/sprites/icons/points.png", "points", 8);
+
+        const btn = document.createElement("button");
+        btn.className = "pixel-btn px-2.5 py-2 text-[8px] shrink-0";
+        if (owned) {
+          btn.disabled = true;
+          btn.classList.add("bg-emerald-700", "text-emerald-100");
+          btn.textContent = "КУПЛЕНО ✅";
+        } else if (canAfford) {
+          btn.classList.add("bg-amber-400", "text-slate-950");
+          btn.textContent = "КУПИТЬ";
+          btn.onclick = () => buyItem(item.id, btn);
+        } else {
+          btn.disabled = true;
+          btn.classList.add("bg-slate-700", "text-slate-300");
+          btn.textContent = "МАЛО";
+        }
+
+        card.appendChild(thumb);
+        card.appendChild(info);
+        card.appendChild(btn);
+        list.appendChild(card);
+      }
+    }
+
+    async function buyItem(itemId, btn) {
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("/api/shop/buy", {
+          method: "POST",
+          body: JSON.stringify({ item_id: itemId }),
+        });
+        state.user.points = res.points;
+        if (!state.inventory.includes(itemId)) {
+          state.inventory.push(itemId);
+        }
+        showToast("ПРЕДМЕТ КУПЛЕН! ЗАГЛЯНИ В ГАРДЕРОБ");
+        renderShop();
+      } catch (err) {
+        showToast(err.message);
+        renderShop();
+      }
+    }
+
+    // =========================================================================
+    // ЭКРАН 4: ЗАДАНИЯ
+    // =========================================================================
+    function copyToClipboardSync(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    function submitTask(taskId) {
+      const cmd = `/complete ${taskId}`;
+      copyToClipboardSync(cmd);
+      showToast(`Скопировано: ${cmd}. Вставь в чат с ботом!`);
+
+      setTimeout(() => {
+        if (state.botUsername) {
+          const url = `https://t.me/${state.botUsername}`;
+          if (state.tg && state.tg.openTelegramLink) {
+            state.tg.openTelegramLink(url);
+          } else {
+            window.open(url, "_blank");
+          }
+        }
+      }, 350);
+    }
+
+    async function renderTasks() {
+      const list = document.getElementById("tasks-list");
+      list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-sky-300">ЗАГРУЗКА...</div>`;
+
+      try {
+        const data = await apiFetch("/api/tasks");
+        state.tasks = data.tasks || [];
+      } catch (err) {
+        list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-red-400">${escapeHtml(err.message)}</div>`;
+        return;
+      }
+
+      list.innerHTML = "";
+      if (!state.tasks.length) {
+        list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-slate-400">ЗАДАНИЙ ПОКА НЕТ</div>`;
+        return;
+      }
+
+      for (const task of state.tasks) {
+        const card = document.createElement("div");
+        card.className = "pixel-card p-3 flex flex-col gap-2.5";
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-[10px] text-white leading-snug">#${task.id} ${escapeHtml(task.title)}</div>
+          </div>
+          <p class="text-[8px] text-slate-300 leading-relaxed">${escapeHtml(task.desc)}</p>
+          <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-700/80">
+            <div class="flex items-center gap-3">
+              <span class="flex items-center gap-1 text-[9px] text-amber-300">
+                <img class="icon-8 task-pts-ico" alt="очки" /> +${task.reward_points}
+              </span>
+              <span class="flex items-center gap-1 text-[9px] text-cyan-300">
+                <img class="icon-8 task-star-ico" alt="звезды" /> +${task.reward_votes}
+              </span>
+            </div>
+            <button class="pixel-btn px-3 py-2 text-[8px] task-action-btn"></button>
+          </div>
+        `;
+
+        SpriteEngine.setIcon(card.querySelector(".task-pts-ico"), "/sprites/icons/points.png", "points", 8);
+        SpriteEngine.setIcon(card.querySelector(".task-star-ico"), "/sprites/icons/star.png", "star", 8);
+
+        const btn = card.querySelector(".task-action-btn");
+        if (task.status === "completed") {
+          btn.disabled = true;
+          btn.classList.add("bg-emerald-600", "text-white");
+          btn.textContent = "ВЫПОЛНЕНО ✅";
+        } else if (task.status === "pending") {
+          btn.disabled = true;
+          btn.classList.add("bg-amber-600", "text-slate-950");
+          btn.textContent = "НА ПРОВЕРКЕ ⏳";
+        } else {
+          btn.classList.add("bg-violet-400", "text-slate-950");
+          btn.textContent = "СДАТЬ";
+          btn.onclick = () => submitTask(task.id);
+        }
+
+        list.appendChild(card);
+      }
+    }
+
+    // =========================================================================
+    // ЭКРАН 5: ГАЛЕРЕЯ
+    // =========================================================================
+    async function renderGallery() {
+      document.getElementById("gallery-my-votes").textContent = state.user.votes_balance;
+      const list = document.getElementById("gallery-list");
+      list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-sky-300">ЗАГРУЗКА...</div>`;
+
+      try {
+        const data = await apiFetch("/api/gallery");
+        state.gallery = data.players || [];
+      } catch (err) {
+        list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-red-400">${escapeHtml(err.message)}</div>`;
+        return;
+      }
+
+      list.innerHTML = "";
+      if (!state.gallery.length) {
+        list.innerHTML = `<div class="pixel-card p-4 text-center text-[9px] text-slate-400">ПОКА ПУСТО</div>`;
+        return;
+      }
+
+      for (const player of state.gallery) {
+        const rInfo = RARITY_INFO[player.rarity] || RARITY_INFO[0];
+        const card = document.createElement("div");
+        card.className = `pixel-card p-3 flex gap-3 items-center ${
+          player.is_me ? "border-sky-400" : ""
+        }`;
+
+        const snowmanWrap = document.createElement("div");
+        snowmanWrap.className = "bg-[#0f1a33] border-2 border-slate-700 p-1.5 flex flex-col items-center shrink-0";
+        const snowmanBox = document.createElement("div");
+        snowmanBox.className = "snowman-box snowman-3x";
+        snowmanWrap.appendChild(snowmanBox);
+        renderSnowmanLayers(snowmanBox, player.equipped);
+
+        const right = document.createElement("div");
+        right.className = "flex-1 min-w-0 flex flex-col gap-2";
+        right.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[9px] text-white truncate">
+              @${escapeHtml(player.username)} ${player.is_me ? "(ТЫ)" : ""}
+            </span>
+            <span class="text-[8px] text-cyan-300 shrink-0">
+              ⭐ <span class="player-stars">${player.stars_received}</span>
+            </span>
+          </div>
+          <div>
+            <span class="inline-block px-1.5 py-0.5 text-[7px] border border-slate-950 ${rInfo.cls}">
+              ${rInfo.label} (${player.rarity})
+            </span>
+          </div>
+          <div class="bg-[#0b1120] border border-slate-700 p-2 text-[8px] text-slate-200 leading-relaxed break-words">
+            «${escapeHtml(player.wish)}»
+          </div>
+          <div class="flex justify-end">
+            <button class="pixel-btn px-3 py-1.5 text-[8px] vote-btn"></button>
+          </div>
+        `;
+
+        const voteBtn = right.querySelector(".vote-btn");
+        if (player.is_me) {
+          voteBtn.disabled = true;
+          voteBtn.classList.add("bg-slate-700", "text-slate-300");
+          voteBtn.textContent = "ЭТО ТВОЙ";
+        } else if (state.user.votes_balance < 1) {
+          voteBtn.disabled = true;
+          voteBtn.classList.add("bg-slate-700", "text-slate-400");
+          voteBtn.textContent = "НЕТ ⭐";
+        } else {
+          voteBtn.classList.add("bg-rose-400", "text-slate-950");
+          voteBtn.textContent = "Отдать ⭐";
+          voteBtn.onclick = () => voteForPlayer(player.user_id, right, voteBtn);
+        }
+
+        card.appendChild(snowmanWrap);
+        card.appendChild(right);
+        list.appendChild(card);
+      }
+    }
+
+    async function voteForPlayer(targetUserId, cardRightEl, btn) {
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("/api/gallery/vote", {
+          method: "POST",
+          body: JSON.stringify({ target_user_id: targetUserId }),
+        });
+        state.user.votes_balance = res.votes_balance;
+        document.getElementById("gallery-my-votes").textContent = res.votes_balance;
+        cardRightEl.querySelector(".player-stars").textContent = res.target_stars_received;
+        showToast("ГОЛОС ОТДАН! ⭐");
+
+        if (res.votes_balance < 1) {
+          document.querySelectorAll(".vote-btn").forEach((b) => {
+            if (b.textContent === "Отдать ⭐") {
+              b.disabled = true;
+              b.classList.remove("bg-rose-400", "text-slate-950");
+              b.classList.add("bg-slate-700", "text-slate-400");
+              b.textContent = "НЕТ ⭐";
+            }
+          });
+        } else {
+          btn.disabled = false;
+        }
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message);
+      }
+    }
+
+    // =========================================================================
+    // СТАРТ ПРИЛОЖЕНИЯ
+    // =========================================================================
+    async function bootstrap() {
+      initStaticIcons();
+      populateSnow("hub-snow-bg", 14);
+      populateSnow("wardrobe-snow-bg", 22);
+
+      if (state.tg) {
+        state.tg.ready();
+        state.tg.expand();
+      }
+
+      const tgUsername = state.tg?.initDataUnsafe?.user?.username;
+      const effectiveUsername = tgUsername || state.devUsername;
+      const allowedSet = new Set(ALLOWED_USERNAMES.map(normalizeUsername));
+
+      // Проверка белого списка на фронтенде
+      if (!effectiveUsername || !allowedSet.has(normalizeUsername(effectiveUsername))) {
+        showAccessDenied(effectiveUsername);
+        return;
+      }
+
+      try {
+        const data = await apiFetch("/api/user/me");
+        state.user = data.user;
+        state.inventory = data.inventory || [];
+        state.items = data.items || [];
+        state.itemsById = Object.fromEntries(state.items.map((it) => [it.id, it]));
+        state.botUsername = data.bot_username || "";
+
+        await navigate("hub");
+      } catch (err) {
+        if (err.message !== "ACCESS_DENIED") {
+          showAccessDenied(effectiveUsername);
+          showToast(err.message, 4000);
+        }
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", bootstrap);
+  </script>
+</body>
+</html>
